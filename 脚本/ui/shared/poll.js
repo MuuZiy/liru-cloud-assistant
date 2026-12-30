@@ -1,13 +1,19 @@
-/* shared/poll.js — 两套界面共用的轮询构件：/api/status 获取 + 变更键。
-   经典脚本：顶层只新增 LiruPoll 一个名字，不碰页面其它全局声明。
-   为什么共用：两版曾各自实现一份（变更键一个排除 time 一个没排除、fetch 一个有
-   超时中止一个没有），行为已经实际漂移过；同一件事只留这一份。 */
+/* 控制台状态轮询、去重与操作回执。 */
 (function () {
   'use strict';
 
+  // 每个文档单独登记，复制标签和刷新都获得新编号。离线预览仍可使用原路径。
+  const instance = globalThis.document?.documentElement?.dataset?.console || '';
+  const tab = instance ? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    b=>b.toString(16).padStart(2,'0')).join('') : '';
+  function pageUrl(path){
+    return instance ? path+'?console='+encodeURIComponent(instance)+'&tab='+tab : path;
+  }
+
   /* 变更键：time 每秒都变但不影响界面，排除它，避免每次轮询都被判"有变化"而全量重绘。 */
   function statusKey(j) {
-    return JSON.stringify(j, function (k, v) { return k === 'time' ? undefined : v; });
+    const {time, ...content} = j;
+    return JSON.stringify(content);
   }
 
   /* 获取 /api/status：10 秒中止；HTTP 非 2xx、负载缺 state 字段都按失败处理。 */
@@ -15,10 +21,12 @@
     const ctrl = new AbortController();
     const timer = setTimeout(function () { ctrl.abort(); }, 10000);
     try {
-      const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      const r = await fetch(pageUrl(url), { cache: 'no-store', signal: ctrl.signal });
+      if (r.status===409 && (await r.json()).changed) throw Object.assign(Error('控制台已重启'),{changed:true});
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       if (!j || typeof j !== 'object' || !j.state) throw new Error('bad status');
+      if (instance && j.console_id!==instance) throw Object.assign(Error('控制台已更换'),{changed:true});
       return j;
     } finally {
       clearTimeout(timer);
@@ -69,10 +77,10 @@
     if (j.alive || j.scan_proc || /^(scanning|starting)$/.test(j.state)) return '';
     const finished = j.scan_only && j.run_ended && j.run_ended !== before.run_ended;
     const saved = j.scan_at && j.scan_at !== before.scan_at;
-    if (j.scanned && (seen || saved || finished)) return 'success';
-    if (!j.scanned && (seen || finished)) return 'error';
+    if (j.scanned && saved) return 'success';
+    if (seen || finished) return 'error';
     return '';
   }
 
-  window.LiruPoll = { readWaitText, scanResult, statusKey, fetchStatus, pollDelay, createLoop, presentation };
+  window.LiruPoll = { instance, pageUrl, readWaitText, scanResult, statusKey, fetchStatus, pollDelay, createLoop, presentation };
 })();

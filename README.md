@@ -3,22 +3,16 @@
 <p align="center"><strong>将视频交给助手，把时间留给自己。</strong></p>
 
 <p align="center">
-  <strong><a href="https://github.com/MuuZiy/liru-cloud-assistant/releases/latest">下载 Windows 稳定版</a></strong>
-  · <a href="https://github.com/MuuZiy/liru-cloud-assistant/releases">查看测试版</a>
-  · <strong><a href="使用说明.txt">新手教程</a></strong>
+  <strong><a href="https://github.com/MuuZiy/liru-cloud-assistant/releases/download/v1.1.2/liru-cloud-assistant-v1.1.2-windows.zip">下载 Windows 版</a></strong>
+  · <a href="使用说明.txt">新手教程</a>
   · <a href="免责声明.txt">免责声明</a>
 </p>
 
-<p align="center"><sub>Windows 10/11（64 位） · Microsoft Edge</sub></p>
+<p align="center"><sub>Windows 10/11（64 位） · Microsoft Edge · 自带 Python</sub></p>
 
-> [!IMPORTANT]
-> **日常使用请选择「下载 Windows 稳定版」。** 在发布页的 Assets（附件）中下载文件名以 `-windows.zip` 结尾的安装包，不要选 Source code。
->
-> 标有 **Pre-release** 的是测试版。v1.0.1 已通过离线验证，尚未测试真实课程。Windows 版自带 Python，解压后即可按教程启动。
+<p align="center"><img src="console-preview.jpg" width="700" alt="控制台正在播放第 3 讲，右侧显示本讲进度和讲次清单"></p>
 
-![使用模拟课程数据的控制台截图](console-preview.jpg)
-
-*界面演示使用模拟课程数据。*
+<p align="center"><sub>v1.0 控制台截图，使用模拟课程数据</sub></p>
 
 ## 功能介绍
 
@@ -32,12 +26,8 @@
 
 首次使用请打开 [新手教程](使用说明.txt)，按步骤启动控制台、授权 Edge 并识别课程。
 
-## 免责声明
-
-使用前请阅读 [免责声明](免责声明.txt)，并确认学校、课程和平台规则允许使用自动化工具。
-
 ## 问题反馈
 
-遇到问题可到 [GitHub Issues](https://github.com/MuuZiy/liru-cloud-assistant/issues) 反馈。请附上工具版本、操作步骤和报错提示，截图和日志中的个人信息请先遮盖。
+遇到问题可以[提 Issue](https://github.com/MuuZiy/liru-cloud-assistant/issues)，也可以让自己的 Agent 先读 `程序文件/AGENTS.md`，再按需求修改脚本。
 
-[MIT 许可](LICENSE) · [第三方许可](第三方许可.md)
+[MIT 许可](LICENSE)

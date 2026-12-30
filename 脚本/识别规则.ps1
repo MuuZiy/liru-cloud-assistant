@@ -112,7 +112,7 @@ function Get-ActivityKind {
             $ext = ''
             try { $ext = [System.IO.Path]::GetExtension([string]$f.name).ToLower() } catch { }
             if ($mime -like 'video/*' -or $mime -match '^application/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)(?:;|$)' -or ($ext -and ($script:VideoExts -contains $ext))) { $hasVideo = $true }
-            elseif ($mime -like 'audio/*' -or ($ext -and ($script:DocExts -contains $ext))) { $hasDoc = $true }
+            elseif ($mime -like 'audio/*' -or $mime -match '^application/pdf(?:\s*;|$)' -or ($ext -and ($script:DocExts -contains $ext))) { $hasDoc = $true }
         }
         if ($hasVideo) { return [pscustomobject]@{ kind = 'video'; by = 'file'; confident = $true; confidence = 'high' } }
         if ($hasDoc) { return [pscustomobject]@{ kind = 'doc'; by = 'file'; confident = $true; confidence = 'high' } }

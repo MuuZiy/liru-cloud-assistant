@@ -1,0 +1,138 @@
+/* ---------- 关闭控制台后的收尾页（2026-09-16） ----------
+   点「关闭控制台」之后服务进程就退出了，这个标签页再也连不上任何东西。
+   浏览器**不允许**网页关闭"由用户/系统打开的标签页"（只允许关它自己 window.open 开的），
+   所以这里先尽力尝试自动关闭；真关不掉就换成这张干净的收尾页 ——
+   而不是留一个"连接不上控制台了"的报错界面，让用户以为出故障了。 */
+.bye{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  background-color:var(--bg,#f5f5f7);padding:var(--s5);animation:byeIn .38s var(--ease) both}
+.bye[hidden]{display:none}
+@keyframes byeIn{from{opacity:0}to{opacity:1}}
+.byecard{max-width:440px;text-align:center;
+  background-color:rgba(255,255,255,.86);background-image:var(--lg-sheen);
+  border-radius:var(--r-lg);padding:var(--s6) var(--s5) var(--s5);
+  box-shadow:var(--lg-spec),var(--lg-inner),var(--lg-lift-1)}
+.byecard h2{margin:0 0 var(--s3);font:600 21px/1.19 var(--f-disp);letter-spacing:-.231px}
+.byecard p{margin:0 0 var(--s5);font:400 14px/1.5 var(--f-text);color:var(--ink-80);
+  text-wrap:pretty}
+.byecard kbd{font:600 12px/1 var(--f-text);padding:2px 5px;border-radius:var(--r-xs);
+  background-color:var(--lg-tint-hi);box-shadow:var(--lg-ring)}
+.bye .row{display:flex;justify-content:center}
+/* ⚠ 药丸外形（圆角 / 最小高度 / 居中）其实定义在「.ctas .row>*」那条里，
+   不在 .ghostpill 自己身上 —— 收尾页的按钮不在 .ctas 上下文里，拿不到它，
+   于是渲染成 UA 默认的小方按钮（截图时发现的：圆角 0px、高 29px）。
+   所以这里必须自己补一份。 */
+.bye .row>*{display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;border-radius:var(--r-pill);padding:0 22px}
+.quit-choice{width:min(392px,calc(100% - 32px));padding:26px;border:0;border-radius:var(--r-lg);
+  background:var(--parchment);color:var(--ink);box-shadow:var(--lg-lift-2)}
+.quit-choice::backdrop{background:rgba(0,0,0,.24)}
+.quit-choice h2{font:600 21px/1.25 var(--f-disp);margin:0 0 10px}
+.quit-choice p{font:400 15px/1.6 var(--f-text);margin:0 0 22px;color:var(--ink-80)}
+.quit-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.quit-options .link{margin-left:auto}
+
+/* ---------- 悬停 / 按压的过渡通道（必须放在所有组件规则之后） ----------
+   悬停不是"变深/变浅"这种颜色跳变（那样很廉价），而是「**被光照到**」：
+   镜面高光更亮 + 浮起更深 + 整体抬起 1px，颜色只做轻微提亮。
+   四条实现要点：
+   ① **悬停必须用 --ease-hover，不能用 --ease。** --ease(.22,1,.36,1) 是给入场动画用的，
+      前段极陡：实算 t=10% 时已经走了 40%、t=25% 走了 76% —— 读起来就是"啪"地一下切过去
+      再慢慢蹭完。--ease-hover(.4,0,.2,1) 在 t=10% 只走 2.6%，两端都缓，变化是"滑"过去的。
+   ② 时长做**轻微级联**（颜色 .26s → 抬升 .3s → 阴影 .34s）：镜面先亮、阴影随后压深，
+      读起来像"光打到 → 物体抬起"；五条通道同时同速反而显得像开关。
+   ③ 抬起用**独立的 translate 属性**，按压缩放用 transform：两者互不覆盖，
+      于是能各用各的时间曲线（按下 .1s 直落、松开 .5s 弹簧）。
+   ④ transition 是单值属性，后来者会把先前的**整条**覆盖掉。所以：
+      - 必须放在所有组件规则之后（放在前面会被逐条盖掉）；
+      - **全文件只能有这一处**。曾经同时存在过两条同名分组规则，靠前那份带着旧的
+        4 通道（没有 box-shadow / translate），结果阴影和抬起是"瞬移"的 —— 悬停生硬。
+        改这段之前先确认文件里只有一条。 */
+.hero,.ghostpill,.pearl,.chipbtn,.mini{
+  transition-property:background-color,border-color,color,box-shadow,translate,transform;
+  transition-duration:.26s,.26s,.26s,.34s,.3s,.5s;
+  transition-timing-function:var(--ease-hover),var(--ease-hover),var(--ease-hover),
+    var(--ease-hover),var(--ease-hover),var(--spring-press)}
+/* 菜单项 / 文字链只在原地变化，不跟着抬 —— 菜单里元素乱动会很毛躁 */
+.link,.mitem,.retry{
+  transition-property:background-color,color,box-shadow;
+  transition-duration:.26s,.26s,.3s;
+  transition-timing-function:var(--ease-hover),var(--ease-hover),var(--ease-hover)}
+
+/* 滚动条：细窄圆润低调 */
+*{scrollbar-width:thin;scrollbar-color:var(--chip) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--chip);border-radius:var(--r-pill)}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- 折叠：834px 以下单列 ---------- */
+@media (max-width:1068px){
+  .layout{grid-template-columns:340px minmax(0,1fr)}
+  .h1{font-size:34px;line-height:1.47;letter-spacing:-.374px}
+  .lead{font-size:24px;line-height:1.5;letter-spacing:0;font-weight:300}
+}
+@media (max-width:834px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:var(--s6)}
+  .lead{margin-bottom:var(--s6)}
+  .wrap{padding:var(--s6) 20px var(--s7)}
+  .h1{font-size:34px}
+  .tb-state span{display:none}                 /* 顶栏状态只留小圆点 */
+  .island{max-width:min(420px,calc(100% - 458px))}
+  .island.big{max-width:min(700px,calc(100% - 458px))}
+}
+/* 窄屏顶栏挤不下时：让位给"关闭控制台"，状态信息由右栏承担
+   （说明：控制台只监听 127.0.0.1，手机上打不开，所以没有"手机档"。
+     这里的窄屏断点服务的是电脑上的两种情况：窗口被拉窄/分屏，以及浏览器放大——
+     2560 屏 @125% 缩放 → 2048 CSS px，放大到 250% 就只剩 ~819px，正好落到 834 档） */
+@media (max-width:640px){
+  .tb-time{display:none}
+  .island:not(.big){display:none}
+  /* 这个断点下操作区只剩 125px，上限常数相应缩小到 2×125+2×16 */
+  .island.big{max-width:calc(100% - 282px)}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  /* 「悬停抬起」属于位移，降低动效偏好下要一并去掉（只留颜色/阴影变化） */
+  *{translate:none!important}
+}
+
+/* Motion Prompt #160 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#160
+   The control keeps its footprint. Waiting and confirmed playback have distinct icons. */
+.hero{position:relative;font-weight:400}
+.hero .spin{animation-duration:700ms!important}
+.hero.ok .ck path{animation-duration:250ms}
+.hero .runmark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:2px;
+  opacity:0;scale:.6;transition:opacity .25s var(--ease),scale .35s var(--spring-press)}
+.runmark i{width:7px;height:7px;border-radius:var(--r-pill);background:currentColor;
+  box-shadow:0 0 0 4px color-mix(in srgb,currentColor 12%,transparent)}
+.hero.running:not(.loading):not(.ok) .runmark{opacity:1;scale:1}
+.hero.running .ic{opacity:0;scale:.25}
+.hero.running .lbl{font-weight:600}
+.hero.ok:not(.running):disabled{background:var(--primary);color:var(--on-primary)}
+.hero .ec{position:absolute;width:18px;height:18px;opacity:0;scale:.25;
+  transition:opacity .2s var(--ease),scale .3s var(--spring-press)}
+.hero .ec path{stroke-dasharray:1;stroke-dashoffset:1}
+.hero.error,.hero.error:hover:not(:disabled){background:var(--err-t);color:var(--err-tx);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--err) 28%,transparent),
+    0 3px 8px rgba(255,59,48,0),0 6px 20px rgba(255,59,48,0)}
+.hero.error .ec{opacity:1;scale:1}
+.hero.error .ec path{animation:ckDraw 250ms var(--ease) forwards}
+.hero.error .ic,.hero.error .spin{opacity:0;scale:.25}
+.ghostpill.loading > svg,.rescan.loading > svg{animation:spin 700ms linear infinite}
+.ghostpill.loading{background-color:var(--acc-t);color:var(--primary)}
+.chipbtn.rescan.loading{background-color:var(--acc-t);color:var(--primary);border-color:var(--primary)}
+button:focus-visible{outline:2px solid var(--primary);outline-offset:4px}
+/* Motion Prompt #052 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#052 */
+.foldwrap{transition-duration:var(--motion-fold);transition-timing-function:var(--motion-io)}
+.foldwrap.folded{transition-duration:var(--motion-fold-close)}
+/* Motion Prompt #053 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#053 */
+.menu{transform:translateY(-6px);transition:opacity var(--motion-menu-close) var(--motion-io),
+  transform var(--motion-menu-close) var(--motion-io),visibility 0s var(--motion-menu-close);visibility:hidden}
+.menu.open{transform:none;visibility:visible;transition-duration:var(--motion-menu);transition-delay:0s}
+.chipbtn.open{border-color:var(--primary);color:var(--primary)}
+.item.play{background-color:var(--acc-t);border-radius:var(--r-sm)}
+.item{transition:background-color .25s var(--ease-hover)}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .hero .runmark i{transform:none}
+  .hero.ok .ck path,.hero.error .ec path{stroke-dashoffset:0}
+}

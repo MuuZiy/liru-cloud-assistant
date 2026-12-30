@@ -9,8 +9,8 @@
     if(dialog)dialog.remove();
     dialog=document.createElement('dialog');dialog.id='manualReview';dialog.className='manual-review';
     dialog.setAttribute('aria-labelledby','manualReviewTitle');
-    const heading=document.createElement('h2');heading.id='manualReviewTitle';heading.textContent='需要你查看的资料';
-    const intro=document.createElement('p');intro.textContent='请回到课程页面，打开下面这些资料。视频任务可以照常进行。';
+    const heading=document.createElement('h2');heading.id='manualReviewTitle';heading.textContent='待确认内容';
+    const intro=document.createElement('p');intro.textContent='以下内容未加入播放清单，请在课堂查看。';
     const list=document.createElement('ul');list.className='manual-review-list';
     const types={url:'链接',page:'说明页',book:'书籍',resource:'资源文件',fsresource:'资源文件',folder:'资料夹'};
     (j.review_items || []).forEach(it=>{
@@ -20,7 +20,7 @@
       li.append(label,title,chapter);list.appendChild(li);
     });
     if(!list.children.length){const li=document.createElement('li');li.textContent='请在课程页面查看未加入自动播放的链接或说明内容。';list.appendChild(li);}
-    const note=document.createElement('p');note.className='manual-review-note';note.textContent='查看后，请以课程页面显示的完成状态为准。';
+    const note=document.createElement('p');note.className='manual-review-note';note.textContent='完成状态以课堂记录为准。';
     const close=document.createElement('button');close.type='button';close.textContent='知道了';
     close.onclick=()=>dialog.close();
     const previous=document.activeElement;
@@ -43,12 +43,14 @@
     if(/课程记录.*(?:保存失败|无法保存|未能保存)/.test(raw)){
       title='课程记录未能保存';text=(/旧记录仍保留|之前的记录仍保留/.test(raw) ? '之前的记录仍保留。' : '本次记录没有更新。');
     }else if(/未能读取课程清单|课程清单没有更新/.test(raw)){
-      title='课程清单未更新';text='在 Edge 登录并打开课程页，再回控制台点「重新识别」。成功后，打开要看的那一讲，点「开始刷课」。';
+      title='课程清单未更新';text='登录后打开课程页，点「重新识别」，再点「开始刷课」。';
+    }else if(/网页提示网络异常/.test(raw)){
+      title='课堂网络异常';text='请检查网络和 Edge 中的课堂页面。若任务已结束，网络恢复后可重新开始。';
     }else if(/平台提示同时观看多个视频/.test(raw)){
       title='课堂提示同时播放';text='请在 Edge 查看提示，并检查其他标签页或设备是否还有课程视频在播放。';
     }else if(/验证码|验证频繁|频率限制|请求过于频繁|\b429\b|风控|安全验证/i.test(raw)){
       title='请先完成网页提示';text='请在 Edge 中查看验证或访问限制提示，处理后再继续。';
-    }else if(/考勤|长按|按住确认/.test(raw) && (!/已完成|通过|成功/.test(raw) || /未通过|没.*通过|失败|未能/.test(raw))){
+    }else if(/考勤|长按|按住确认/.test(raw) && (!/已完成|通过|成功|弹窗已关闭/.test(raw) || /未通过|没.*通过|失败|未能/.test(raw))){
       title='课程需要考勤确认';text='请回到 Edge，按课程页面的要求完成确认。';
     }else if(/授权.*(?:失败|拒绝)|拒绝.*连接|WebSocket.*handshake|(?:授权|连接).*403|403.*(?:授权|连接)/i.test(raw)){
       title='Edge 尚未允许连接';text='请在 Edge 中确认连接授权，然后再点「接管 Edge」。';
@@ -74,11 +76,10 @@
     let old=document.getElementById('messageDetails');if(old)old.remove();
     const d=document.createElement('dialog');d.id='messageDetails';d.className='manual-review message-details';
     const h=document.createElement('h2');h.textContent=title || '详细原因';
-    const p=document.createElement('p');p.textContent='以下信息用于排查问题，日常使用不需要理解这些内容。';
     const pre=document.createElement('pre');pre.textContent=String(raw || '没有更多信息。');
     const b=document.createElement('button');b.type='button';b.textContent='关闭';b.onclick=()=>d.close();
     const focus=document.activeElement;d.addEventListener('close',()=>{if(focus && focus.isConnected)focus.focus();d.remove();});
-    d.append(h,p,pre,b);document.body.appendChild(d);d.showModal();
+    d.append(h,pre,b);document.body.appendChild(d);d.showModal();
   }
   window.LiruInterface={reviewText,showReview,mountReview,message,userText,showDetails};
 })();
@@ -173,10 +174,10 @@
     return a.finished.catch(()=>{});
   }
   function showShortcut(){if(current){current.shortcut.hidden=false;current.shell.dataset.phase='done';}}
-  async function request(){
+  async function request(targets,all){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000);
     try{
-      const response=await fetch('/api/close-console',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:ctrl.signal});
+      const response=await fetch(LiruPoll.pageUrl('/api/close-console'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targets,all}),signal:ctrl.signal});
       const data=await response.json();
       if(!response.ok || !data || !data.ok)throw new Error(data && data.msg || 'HTTP '+response.status);
       return data;
@@ -195,7 +196,7 @@
       '<h2></h2><p class="exit-note"></p><p class="exit-shortcut" hidden>按 <kbd>Ctrl</kbd> + <kbd>W</kbd> 关闭此页</p></div></section>';
     const plate=shell.querySelector('.exit-plate'),source=shell.querySelector('.exit-source'),content=shell.querySelector('.exit-content');
     const title=shell.querySelector('h2'),note=shell.querySelector('.exit-note'),shortcut=shell.querySelector('.exit-shortcut');
-    source.textContent='关闭控制台';title.textContent='正在关闭';note.textContent=options.running ? '正在停止任务，请稍等' : '正在结束本次使用';
+    source.textContent='关闭控制台';title.textContent='正在关闭';note.textContent=options.running ? '正在停止任务' : '正在断开连接';
     document.body.appendChild(shell);shell.showModal();current={shell,shortcut,button};
     const end={left:(innerWidth-Math.min(336,innerWidth-40))/2,top:Math.max(24,innerHeight*.43-100),width:Math.min(336,innerWidth-40),height:202};
     Object.assign(plate.style,{left:end.left+'px',top:end.top+'px',width:end.width+'px',height:end.height+'px',borderRadius:'28px'});
@@ -209,11 +210,12 @@
       animate(content,[{opacity:0,translate:'0 8px',offset:0},{opacity:0,translate:'0 8px',offset:.38},{opacity:1,translate:'0 0'}],600)
     ]).then(()=>{if(current && current.shell===shell && shell.dataset.phase==='opening')shell.dataset.phase='waiting';});
     try{
-      const result=await (options.request || request)();
+      const result=await (options.request || request)(options.targets,options.all);
       if(!result || !result.ok)throw new Error(result && result.msg || '关闭请求未完成');
+      if(options.onConfirmed)options.onConfirmed();
       await intro;
-      shell.dataset.phase='complete';title.textContent=options.completeTitle || '控制台已关闭';note.textContent=options.completeNote || 'Edge 浏览器保持打开';
-      await delay(reduced() ? 0 : 760);
+      shell.dataset.phase='complete';title.textContent=options.completeTitle || '控制台已关闭';note.textContent=result.warning || options.completeNote || 'Edge 保持打开';
+      await delay(result.warning ? 4000 : reduced() ? 0 : 760);
       shell.dataset.phase='done';
       try{if(options.onClosed)options.onClosed();}catch(e){showShortcut();}
       setTimeout(showShortcut,reduced() ? 0 : 650);

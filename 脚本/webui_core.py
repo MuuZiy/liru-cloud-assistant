@@ -2,7 +2,7 @@
 import copy
 import re
 import time
-from webui_log import (LINE_RE, short_chapter, to_pct, hhmm, humanize, matches, RESOLVED_BY)
+from webui_log import (LINE_RE, short_chapter, to_pct, hhmm, humanize, matches, RESOLVED_BY, ActivityFeed)
 
 LEC_NO_RE = re.compile(r"第\s*(\d+)\s*讲")
 
@@ -17,7 +17,7 @@ class LogState:
 
     def __init__(self):
         self.planned, self.planned_set = None, False
-        self.items, self.events, self.warns, self.feed = [], [], [], []
+        self.items, self.events, self.warns, self.feed = [], [], [], ActivityFeed()
         self.cur, self.progress, self.run_started, self.run_ended, self.chapter = None, None, None, None, ""
         self.progress_unattached = None      # 没有讲次表头时仍保留的进度（见 PROG_RE 处注释）
         self.edge_only, self.saw_attach = False, False
@@ -43,16 +43,18 @@ class LogState:
                 continue
             ts, level, text = m.group(1), m.group(2), m.group(3)
             found = matches(text)
-            self.warns[:] = [w for w in self.warns if not any(
-                key in w['text'] and any(f in text for f in fixes)
-                for key, fixes in RESOLVED_BY)]
+            # 汇总里的「进度 xx%」是历史结果，不能用来解除刚刚导致退出的问题。
+            if 'summary' not in found:
+                self.warns[:] = [w for w in self.warns if not any(
+                    key in w['text'] and any(f in text for f in fixes)
+                    for key, fixes in RESOLVED_BY)]
             if 'start' in found:
                 # 进入新的一轮运行: 清单/动态/告警全部清零, 否则上一轮的告警会被当成"当前问题"
                 self.run_started = ts
                 self.run_ended = None
                 self.items, self.planned, self.planned_set, self.cur, self.progress = [], None, False, None, None
                 self.progress_unattached = None
-                self.feed, self.events, self.warns = [], [], []
+                self.feed, self.events, self.warns = ActivityFeed(), [], []
                 self.edge_only, self.saw_attach = False, False
                 self.scan_done = False                  # 本轮是否跑完过「重新识别」（四步引导第 3 步用）
                 self.scan_only = False
@@ -156,15 +158,7 @@ class LogState:
                 continue
             if level == "错误":
                 tone = "err"            # 错误级在"最近动态"里显示红色
-            # 压缩重复动态：连续多条「正在播放」只保留最新一条；连续完全相同的提示
-            # （如"正在等你打开视频页"每 30 秒刷一次）也只保留一条，避免"最近动态"刷屏
-            compressed = bool(self.feed and sentence == self.feed[-1]["text"])
-            if compressed or (self.feed and sentence.startswith("正在播放：")
-                              and self.feed[-1]["text"].startswith("正在播放：")):
-                self.feed[-1] = {"time": hhmm(ts), "tone": tone, "text": sentence}
-            else:
-                self.feed.append({"time": hhmm(ts), "tone": tone, "text": sentence})
-                del self.feed[:-10]
+            self.feed.add(ts, level, text, found, tone, sentence, scanning=self.scan_only, current=self.cur)
             if level in ("警告", "错误", "提醒"):
                 self.events.append({"time": hhmm(ts), "level": level, "text": sentence, "_ts": ts})
                 del self.events[:-8]
@@ -185,7 +179,7 @@ class LogState:
                 next_cur = {"index": int(mm.group(1)), "total": int(mm.group(2)), "name": name, "id": aid}
                 # 进入新的一讲：上一讲的进度不能继续挂在新讲上。
                 # 日志里若没有上一讲的汇总行（失败/停止/跳过），把它的“播放中”收尾为“中断”，
-                # 否则清单会同时有两行显示播放中（用户实报过）。
+                # 否则清单会同时有两行显示播放中。
                 self.cur = next_cur
                 for it in self.items:
                     if not self._current_row(it) and it.get("status") in ("播放中", "进行中"):
@@ -226,7 +220,7 @@ class LogState:
                     # ⚠ 进度条在"当前讲"未知时**不能丢**。
                     # 引擎有一类路径（接管你已打开的视频页）不写 `--- 第 N/M 讲 ---` 表头，
                     # 于是 cur 一直是 None；以前写成 `if mm and cur` 就把整轮进度全部丢弃，
-                    # 表现为"明明在刷课，进度面板/清单/胶囊却全空"（2026-09-16 实测）。
+                    # 表现为"明明在刷课，进度面板/清单/胶囊却全空"。
                     # 这里先存下来，交给 build_status 用 CDP 标题 / 课程结构.json 补出讲次名。
                     self.progress_unattached = self.progress
     
@@ -254,7 +248,7 @@ class LogState:
         value = {"planned": self.planned, "current": self.cur, "progress": self.progress, "items": self.items,
                     "events": self.events[-8:], "warns": self.warns[-4:], "run_started": self.run_started,
                     "run_ended": self.run_ended,
-                    "chapter": self.chapter, "feed": self.feed[-10:],
+                    "chapter": self.chapter, "feed": self.feed.rows,
                     "progress_unattached": self.progress_unattached,
                     "scan_only": bool(self.scan_only),
                     "edge_only": bool(self.edge_only and not self.saw_attach),
@@ -458,7 +452,21 @@ def select_state(info, running, scanning, cdp, page, cur, p, warn, boot_wait, st
             # 那会让用户以为视频已经在放了（引擎同样会附着浏览器、也要跑几十秒）。
             state, state_text = "scanning", "正在重新识别"
             note = "正在重新核对每一讲的完成情况…"
-        elif warn and any(k in warn["text"] for k in ("考勤校验没自动通过", "还没播起来", "等太久了")):
+        elif page == 'login':
+            state, state_text, note = "attention", "等待登录", "请在 Edge 中登录课堂"
+        elif warn and warn['text'].startswith('网站进度持续为 0%'):
+            state, state_text, note = "attention", "等待网站进度更新", warn['text']
+        elif warn and warn['text'].startswith('切讲后暂未确认新讲播放'):
+            state, state_text, note = "attention", "等待新讲播放", warn['text']
+        elif warn and warn['text'].startswith('网页提示网络异常'):
+            state, state_text, note = "attention", "等待网络恢复", warn['text']
+        elif warn and warn['text'].startswith('检测到课堂提示'):
+            state, state_text, note = "attention", "等待你处理", warn['text']
+        elif warn and any(k in warn["text"] for k in (
+            "考勤校验没自动通过", "考勤弹窗仍在", "课堂窗口仍不可见",
+            "窗口被遮挡或屏幕关闭", "需要你在 Edge",
+            "没找到能安全点击", "还没播起来", "等太久了",
+        )):
             state, state_text, note = "attention", "需要留意", warn["text"]
         elif boot_wait:
             state, state_text = "starting", "正在连接浏览器"
@@ -468,6 +476,8 @@ def select_state(info, running, scanning, cdp, page, cur, p, warn, boot_wait, st
             # 讲次名通常自带"第N讲"前缀（如"第11讲-表单元素"），所以这里不要再包一层
             note = ("%s 播放中（%d%%）" % (cur.get("name", "?"), p.get("pct", 0))
                     if cur and p else "正在连接浏览器…")
+    elif info.get("run_ended") and not info.get("scan_only") and warn and warn["level"] == "错误":
+        state, state_text, note = "stopped", "本轮已停止", warn["text"]
     elif page == "login":
         state, state_text = "login", "等待登录"
         note, hint = "Edge 已连接", "在日常 Edge 中登录课堂，打开课程页或一讲视频"

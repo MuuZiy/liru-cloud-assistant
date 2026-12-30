@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 function Test-ManagedProcess {
-    param($Process, [string]$Kind, [string]$RootDir)
+    param($Process, [string]$Kind, [string]$RootDir, [switch]$ExcludeAttach)
     if (-not $Process -or -not $Process.CommandLine) { return $false }
     if ($Kind -eq 'stop') {
         if ($Process.Name -notmatch '^(powershell|pwsh)\.exe$') { return $false }
@@ -29,6 +29,14 @@ function Test-ManagedProcess {
             return $false
         }
         if (-not $path -or -not [IO.Path]::IsPathRooted($path)) { return $false }
+        if ($Kind -eq 'stop' -and $ExcludeAttach) {
+            # 使用与控制台相同的 argv，保留带引号的授权开关，跳过章节名等参数值。
+            for ($i = $index + 2; $i -lt $tokensForProcess.Count; $i++) {
+                $arg = $tokensForProcess[$i]
+                if ($arg -in @('-AttachEdge','-AttachEdge:$true')) { return $false }
+                if ($arg -in @('-ConfigPath','-Limit','-Scope','-Chapter','-ScanHandoff')) { $i++ }
+            }
+        }
         return [IO.Path]::GetFullPath($path) -eq (Join-Path $RootDir $filename)
     } catch { return $false }
 }
@@ -76,13 +84,13 @@ function Get-ManagedArguments {
 
 function Open-ManagedHandle {
     param($Process, [string]$Kind, [string]$RootDir)
-    if (-not (Test-ManagedProcess $Process $Kind $RootDir)) { throw '身份无法核验，已保留运行记录' }
+    if (-not (Test-ManagedProcess $Process $Kind $RootDir -ExcludeAttach)) { throw '身份无法核验，已保留运行记录' }
     Initialize-ManagedNative
     $handle = [LiruManagedNative]::OpenProcess(0x101001, $false, [uint32]$Process.ProcessId)
     if ($handle -eq [IntPtr]::Zero) { throw '无法持有目标进程句柄，已保留运行记录' }
     try {
         $current = Get-ManagedProcess -TargetId $Process.ProcessId
-        if (-not (Test-ManagedProcess $current $Kind $RootDir) -or
+        if (-not (Test-ManagedProcess $current $Kind $RootDir -ExcludeAttach) -or
             $current.CreationDate -ne $Process.CreationDate) {
             throw '身份无法核验，已保留运行记录'
         }
@@ -117,8 +125,7 @@ function Get-ManagedCandidates {
     param([string]$Kind, [string]$RootDir)
     if ($Kind -eq 'stop') {
         return @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop |
-            Where-Object { (Test-ManagedProcess $_ 'stop' $RootDir) -and
-                $_.CommandLine -notmatch '(?i)(?:^|\s)-AttachEdge(?::\$true)?(?=\s|$)' })
+            Where-Object { Test-ManagedProcess $_ 'stop' $RootDir -ExcludeAttach })
     }
     $listeners = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue)
     foreach ($listener in $listeners) {
@@ -148,7 +155,7 @@ function Invoke-ManageProcess {
     if ($process -and -not (Test-ManagedProcess $process $Kind $RootDir)) {
         throw '身份无法核验，已保留运行记录'
     }
-    if ($Kind -eq 'stop' -and $process -and $process.CommandLine -match '(?i)(?:^|\s)-AttachEdge(?::\$true)?(?=\s|$)') {
+    if ($Kind -eq 'stop' -and $process -and -not (Test-ManagedProcess $process $Kind $RootDir -ExcludeAttach)) {
         throw '接管进程仍在等待授权，已保留运行记录；请先完成或取消接管'
     }
     $candidates = @{}

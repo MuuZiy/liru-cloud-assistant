@@ -347,10 +347,10 @@ class Attachment:
         if pending and pending is not browser:
             pending.close()
 
-    def _target_infos(self):
+    def _target_infos(self, timeout=15):
         if not self.status()["connected"]:
             return []
-        return self.browser.call("Target.getTargets").get("targetInfos", [])
+        return self.browser.call("Target.getTargets", timeout=timeout).get("targetInfos", [])
 
     def targets(self):
         """Enumerate without binding. Once bound, expose only that classroom tab."""
@@ -394,11 +394,20 @@ class Attachment:
         with self.command_lock:
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not .1 <= timeout <= 120:
                 raise AttachError("调试命令等待时限无效")
+            started = time.monotonic()
+            def remaining(cap=15):
+                left = timeout - (time.monotonic() - started) - .05
+                if left <= .05:
+                    raise AttachError("等待浏览器命令响应超时")
+                return max(.1, min(cap, left))
+            def main_timeout():
+                return timeout if timeout > 15 else remaining()
             params = dict(params or {})
             href_only = method == "Runtime.evaluate" and params.get("expression") == "location.href"
             # A fixed, side-effect-free URL read lets the existing login wait observe
             # the already bound tab after SSO redirects. No foreign DOM/script access.
-            hit = [p for p in self._target_infos() if p.get("targetId") == self.selected and p.get("type") == "page"]
+            infos = self._target_infos(timeout=remaining())
+            hit = [p for p in infos if p.get("targetId") == self.selected and p.get("type") == "page"]
             if (not hit or target != self.selected or
                     (not href_only and not classroom_url(hit[0].get("url", "")))):
                 raise AttachError("课堂标签不可用，已拒绝操作其他标签")
@@ -409,13 +418,24 @@ class Attachment:
             if method == "Browser.getWindowForTarget":
                 if params.get("targetId", target) != target:
                     raise AttachError("不允许访问其他窗口")
-                value = self.browser.call(method, {"targetId": target})
+                value = self.browser.call(method, {"targetId": target}, timeout=remaining())
                 self.window_id = value.get("windowId")
                 return value
             if method == "Browser.setWindowBounds":
                 if self.window_id is None or params.get("windowId") != self.window_id:
                     raise AttachError("不允许操作其他窗口")
-                return self.browser.call(method, params)
+                bounds = params.get("bounds")
+                if (set(params) != {"windowId", "bounds"} or type(params["windowId"]) is not int
+                        or not isinstance(bounds, dict) or set(bounds) != {"windowState"}
+                        or bounds["windowState"] not in ("normal", "minimized")):
+                    raise AttachError("只允许还原或最小化课堂所在窗口")
+                # 拖动标签后旧 windowId 仍是合法窗口，不能只信任上次缓存。
+                current = self.browser.call("Browser.getWindowForTarget", {"targetId": target},
+                                            timeout=remaining())
+                if current.get("windowId") != self.window_id:
+                    self.window_id = None
+                    raise AttachError("课堂标签已移到另一窗口，已取消窗口操作")
+                return self.browser.call(method, params, timeout=remaining())
             if method not in self.PAGE_METHODS:
                 raise AttachError("接管模式不允许此调试命令：" + method)
             if method == "Page.navigate" and not classroom_url(params.get("url", "")):
@@ -426,9 +446,10 @@ class Attachment:
                     raise AttachError("页面脚本格式无效")
                 params["expression"] = ("if (!/^https?:$/.test(location.protocol) || location.hostname !== 'moodle.scnu.edu.cn') {throw new Error('课堂标签已离开网站');}\n" + expr)
             if not self.session:
-                self.session = self.browser.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+                self.session = self.browser.call("Target.attachToTarget", {"targetId": target, "flatten": True},
+                                                 timeout=remaining())["sessionId"]
             try:
-                return self.browser.call(method, params, session=self.session, timeout=timeout)
+                return self.browser.call(method, params, session=self.session, timeout=main_timeout())
             except InvalidSession:
                 self._detach_session()
                 raise
@@ -650,6 +671,14 @@ class AdapterHandler(BaseHTTPRequestHandler):
             return self.reply(200, self.server.attachment.status())
         if self.path == "/liru/connect":
             return self.reply(200, self.server.attachment.connect())
+        if self.path == "/liru/shutdown-owned":
+            with self.server.owner_lock:
+                owner = self.server.owner
+                if not owner or owner.pid != body.get("parent_pid") or not owner.alive():
+                    return self.reply(409, {"error": "控制台身份不符"})
+                self.server.attachment.disconnect()
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return self.reply(200, self.server.attachment.status())
         if self.path in ("/liru/disconnect", "/liru/shutdown"):
             self.server.attachment.disconnect()
             self.reply(200, self.server.attachment.status())

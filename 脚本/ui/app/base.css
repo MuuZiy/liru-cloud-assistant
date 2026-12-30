@@ -1,0 +1,313 @@
+#loadError{display:none}
+.missing-asset #loadError{display:block;margin:20vh auto 0;padding:24px;max-width:460px;
+  font:400 16px/1.7 var(--f-text);color:var(--ink)}
+.missing-asset .topbar,.missing-asset .wrap{display:none}
+/* ============================================================================
+   设计规范：控制台样式约定
+   红线：单一 Action Blue 只用于可点击元素；状态色只用于状态；
+        字重只有 300/400/600/700（无 500）；圆角只有 0/5/8/11/18/pill；
+        卡片无阴影；无修饰性渐变；零外部请求。
+   唯一例外：顶栏灵动岛是「系统材质」(system material)，不是卡片。
+        它按 iOS 26 Liquid Glass 的分层方式合成 —— 深色半透底 + 边缘细亮线 +
+        顶部镜面高光 + 内底阴影 + 外部抬升 + 一层柔光。因此它允许出现
+        渐变与阴影，且暗色底上沿用 DESIGN.md 已登记的 Action Blue 暗色变体
+        (#2997ff / #0071e3)。该偏离已记入 DESIGN.md 项目落地约定 §4。
+   ========================================================================== */
+:root{
+  /* colors（取自 DESIGN.md） */
+  --primary:#0066cc; --primary-focus:#0071e3;
+  --ink:#1d1d1f; --ink-80:#333333; --ink-48:#7a7a7a;
+  --divider-soft:#f0f0f0; --ring:rgba(0,0,0,.04); --hairline:#e0e0e0; --edge:rgba(0,0,0,.08);
+  --canvas:#ffffff; --parchment:#f5f5f7; --pearl:#fafafc; --chip:#d2d2d7; --on-primary:#ffffff;
+  /* 状态色：Apple HIG 系统色，仅用于状态元素（见 DESIGN.md 项目落地约定 §1） */
+  --ok:#34c759;      --ok-t:rgba(52,199,89,.12);   --ok-tx:#1c7a3a;
+  --warn:#ff9500;    --warn-t:rgba(255,149,0,.14); --warn-tx:#a05a00;
+  --err:#ff3b30;     --err-t:rgba(255,59,48,.10);  --err-tx:#c4261c;
+  --acc-t:rgba(0,102,204,.10);
+  /* rounded（只用这一套） */
+  --r-xs:5px; --r-sm:8px; --r-md:11px; --r-lg:18px; --r-pill:9999px;
+  /* spacing */
+  --s1:4px; --s2:8px; --s3:12px; --s4:17px; --s5:24px; --s6:32px; --s7:48px; --s8:80px;
+  /* typography */
+  --f-disp:"SF Pro Display",system-ui,-apple-system,"Segoe UI Variable Display","Segoe UI",sans-serif;
+  --f-text:"SF Pro Text",system-ui,-apple-system,"Segoe UI Variable Text","Segoe UI",sans-serif;
+  --blur:saturate(180%) blur(20px);
+  --ease:cubic-bezier(.22,1,.36,1);      /* 入场/尺寸过渡：前段快、尾巴长，适合"出现" */
+  /* 悬停专用曲线：两端都缓的 S 形。实算的进度对比（同一条时间轴）：
+       --ease      (.22,1,.36,1): t=10% → 40.1%   t=25% → 76.5%   ← 前段极陡 = 生硬
+       --ease-hover(.4,0,.2,1)  : t=10% →  2.6%   t=25% → 23.7%   ← 平滑滑过去
+     悬停绝不能复用 --ease：变化集中在前 20ms 会读成"啪地切换"，而不是"被光照到"。 */
+  --ease-hover:cubic-bezier(.4,0,.2,1);
+  --motion-fold:350ms;--motion-fold-close:320ms;
+  --motion-io:cubic-bezier(.65,0,.35,1);
+  --motion-menu:250ms;--motion-menu-close:150ms;
+  --island-corner:24px;
+  /* ---- 灵动岛：深色玻璃材质（system material，不是卡片，见 DESIGN.md 项目落地约定 §4） ----
+     深色底上的强调色沿用 DESIGN.md 已登记的暗色变体：Sky Link Blue #2997ff / #0071e3
+     ---- 基色为什么从 28,28,30 改成 16,18,24----
+     旧值 `.74 × #1C1C1E + .26 × 顶栏浅底(#fafafc)` 合成出来是 **#565658**（中灰、无色相），
+     再叠 16% 的白色顶部高光就成了乳白灰 —— 那就是"脏"的来源：中灰 + 乳白雾。
+     新值把不透明度提到 .92、基色压到冷调墨黑，合成为 **#23252A**，
+     正好落在标准深色层次 #1C1C1E(深) / #2C2C2E(中) 之间，一眼是黑玻璃而不是灰板。
+     冷调（16,18,24 而非等值的灰）与 body 光场里的 rgba(20,22,30) 同一族，全页黑是一套黑。 */
+  --g-ink:16,18,24;                 /* 玻璃基色，配合 rgba() 调节不透明度 */
+  --g-rise:#2997ff;                 /* 暗底强调色（文字 / 图标 / 迷你按钮描边） */
+  --g-fill:#0071e3;                 /* 暗底实心按钮（白字，对比度足够） */
+  --g-ok:#30d158; --g-warn:#ff9f0a; --g-err:#ff453a;   /* HIG 系统色的暗色变体 */
+  /* ---- Q弹缓动：原生 linear() 弹簧（Chrome 113+/Safari 17.2+，覆盖 ~88%） ----
+     不好的做法是给关键帧用 linear()（太长且不可打断）；这里只用于 transition。 */
+  --spring:cubic-bezier(.34,1.56,.64,1);          /* 兜底：带过冲的弹簧近似 */
+  --spring-press:linear(0,.2386 4.2%,.5312 8.6%,.7694 13.2%,.9219 17.9%,1.0116 23.1%,1.0469 28.6%,
+    1.0402 34.5%,1.0103 45.2%,.9933 56.4%,.9953 70%,.9965 79.2%,.9989 88.6%,1);
+  /* 清单的折叠容器使用 auto 高度过渡。 */
+  interpolate-size:allow-keywords;
+  /* ---- 液态玻璃 · 浅色档：和灵动岛的深色档同一套分层思路，只是搬到浅底上 ----
+     真 backdrop-filter 全页共 6 处：顶栏 / 下拉菜单 / 灵动岛（这 3 处底下确实有内容在动）
+     + 三块卡片（底下是环境光场）。卡片这层模糊本身变化很小（光场是平滑的），
+     它的价值在于"内容滚到卡片后面会透出来"——玻璃得是真的玻璃。
+     模糊半径统一压在 18px 以内：再大看不出差别，纯烧 GPU。 */
+  --lg-tint:rgba(255,255,255,.62);                 /* 结构玻璃本体（面板） */
+  --lg-tint-hi:rgba(255,255,255,.80);              /* 控件玻璃：小元素要更实才读得清 */
+  --lg-sheen:linear-gradient(180deg,rgba(255,255,255,.62) 0%,
+            rgba(255,255,255,.10) 38%,rgba(255,255,255,0) 64%);
+  --lg-rim:rgba(0,0,0,.055);                       /* 外轮廓色：浅底上靠它勾形，纯黑低透明（不带色相，否则会显脏） */
+  --lg-ring:inset 0 0 0 1px rgba(0,0,0,.055);      /* 外轮廓做成内阴影而不是 border ——
+                                                      「边框只用来撑高度」时应改用分层阴影，
+                                                      border 只留给真正表达结构/状态的场合 */
+  --lg-ring-blue:inset 0 0 0 1px rgba(0,102,204,.10);
+  --lg-spec:inset 0 1px 0 rgba(255,255,255,.96);   /* 顶部镜面高光（玻璃感的来源） */
+  --lg-inner:inset 0 -1px 1px rgba(0,0,0,.035);    /* 内底阴影（厚度） */
+  --lg-lift-1:0 1px 2px rgba(0,0,0,.035),0 8px 26px rgba(0,0,0,.055);  /* 浮起 · 控件级 */
+  /* 浮起 · 面板级。
+     三层：① 接触影（贴纸边、紧而浅）② 近影（主体厚度）③ 环境光晕（大而淡，把卡片从底板上托起）。
+     仍严格低于 --lg-lift-2（菜单/浮层）与灵动岛 —— 层级阶梯不乱。 */
+  --lg-lift-panel:0 2px 4px rgba(0,0,0,.045),
+                  0 10px 26px rgba(0,0,0,.075),
+                  0 30px 70px rgba(0,0,0,.060);
+  --lg-lift-2:0 2px 6px rgba(0,0,0,.06),0 16px 44px rgba(0,0,0,.11);   /* 浮起 · 浮层级 */
+  --lg-blur:saturate(180%) blur(18px);
+  /* 玻璃上的状态底纹（比浅色版的实心底纹更淡，否则会盖掉玻璃的透） */
+  --lg-ok-t:rgba(52,199,89,.14);
+  --lg-warn-t:rgba(255,149,0,.16);
+  --lg-err-t:rgba(255,59,48,.13);
+}
+/* 不支持 linear() 的浏览器：退回 cubic-bezier，观感略平但不会坏 */
+@supports not (transition-timing-function:linear(0,1)){
+  :root{--spring-press:cubic-bezier(.34,1.56,.64,1)}
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  position:relative;                    /* 给绝对定位的装饰当包含块用（如 .tb-prog 之外的散件）。
+                                           光场已改 fixed（见 body::before 的注释），不再依赖这里。 */
+  min-height:100vh;                     /* 内容比窗口矮时，页面底色也铺满整窗 */
+  background:var(--parchment); color:var(--ink);
+  font:400 17px/1.47 var(--f-text); letter-spacing:-.374px;
+  -webkit-font-smoothing:antialiased;
+  padding-top:52px;                     /* 给固定顶栏让位 */
+  text-wrap:pretty;                     /* 正文断行避免孤字（不支持时就是普通断行） */
+}
+/* 标题与短句做平衡断行：两行的标题不该出现"第一行很长、第二行只剩俩字" */
+.h1,.lead,.ph{text-wrap:balance}
+/* 环境光场：这是整页玻璃能不能"看出来"的前提。
+   玻璃的半透必须有东西可以透出来 —— 底色若是纯色，半透和实心一模一样，卡片就
+   退化成一块白板（早期版本只有 4% 的柔光，就是这个结果）。
+   所以这里给一层有明暗层次的固定光：顶部天光 → 右上角一点品牌蓝 → 底部压暗一档。
+   整体明暗差只有 6% 左右，读起来是"光"，不会变成"渐变背景"。
+   ⚠ 必须用 fixed，不能用 absolute：
+   页面存在**超出 body 盒子的隐形溢出** —— 关闭状态的 .menu 是 opacity:0 但仍占滚动区
+   （实测文档可滚 1075px、body 只有 1007px），光场若跟着 body 走，滚到最底就会看到
+   "光场尽头 → 素底"的一条断层；min-height:100vh 只堵得住"窗口比内容高"，
+   堵不住这种隐形溢出。fixed 让光场永远精确等于视口，任何情况下都不可能断层；
+   且 fixed 层滚动时零重绘，对滚动性能只赚不亏。 */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(72% 42% at 44% -12%,rgba(255,255,255,1) 0%,rgba(255,255,255,0) 62%),
+    radial-gradient(54% 34% at 102% -4%,rgba(0,102,204,.075) 0%,rgba(0,102,204,0) 62%),
+    radial-gradient(58% 40% at -8% 5%,rgba(255,255,255,.9) 0%,rgba(255,255,255,0) 64%),
+    linear-gradient(180deg,rgba(20,22,30,0) 34%,rgba(20,22,30,.065) 100%);
+}
+b,strong{font-weight:600}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}
+li{list-style:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏：sub-nav-frosted（真玻璃：下面确实有内容在滚） ---------- */
+.topbar{
+  position:fixed;top:0;left:0;right:0;height:52px;z-index:50;
+  background:rgba(250,250,252,.72);
+  backdrop-filter:var(--lg-blur);-webkit-backdrop-filter:var(--lg-blur);
+  border-bottom:1px solid rgba(0,0,0,.045);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.tb-in{position:relative;max-width:1200px;height:100%;margin:0 auto;padding:0 24px;
+  display:flex;align-items:center;gap:16px}
+/* 品牌与操作区都取 flex:1 1 0 ⇒ 两侧轨道**恒等宽**，夹在中间的灵动岛必然落在容器
+   正中央 —— 这就是"岛不再偏左"的全部原理（旧写法两侧不参与伸缩，左边品牌 106px、
+   右边操作区 275px，净空本身就不居中，岛于是恒定偏左 85px）。
+   min-width:0 是必须的：去掉它两侧会被自己的内容撑开，宽度立刻重新变得不等。
+   品牌不参与伸缩的顾虑由 min-width:0 + overflow:hidden 兜底（挤到极限时省略号截断）。
+   操作区绝不能截断，所以它的宽度下限由下面 .island 的 max-width 反过来保证。 */
+/* 左轨道：品牌。整条轨道参与 flex:1，左右轨道仍等宽，
+   所以岛的居中算法不受按钮影响（按钮宽度算在左侧轨道内部）。 */
+.tb-left{display:flex;align-items:center;gap:12px;flex:1 1 0;min-width:0;overflow:hidden}
+.tb-brand{font:600 21px/1.19 var(--f-disp);letter-spacing:.231px;white-space:nowrap;
+  flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tb-right{display:flex;align-items:center;gap:14px;min-width:max-content;
+  flex:1 1 0;justify-content:flex-end}
+/* ↑ min-width:max-content 是硬保险：操作区**永不被压到比内容还窄**，所以按钮和状态文字
+   绝不会反压进岛上（哪怕下面那个宽度上限常数哪天估小了，也只会让岛略微偏离中心，
+   不会出现压叠）。它是"轨道等宽 / 岛居中"的兜底，不是主力约束。 */
+.tb-state{display:inline-flex;align-items:center;gap:7px;font:400 14px/1.29 var(--f-text);
+  letter-spacing:-.224px;color:var(--ink-80);white-space:nowrap}
+.sdot{width:8px;height:8px;border-radius:var(--r-pill);background:var(--ink-48);flex:0 0 auto}
+.sdot.run{background:var(--primary);animation:pulse 2.4s var(--ease) infinite}
+.sdot.ok{background:var(--ok)} .sdot.warn{background:var(--warn)} .sdot.err{background:var(--err)}
+.tb-time{font:400 12px/1 var(--f-text);letter-spacing:-.12px;color:var(--ink-48);white-space:nowrap}
+/* 顶栏底边的整体进度细线（3px 实心，不用渐变） */
+.tb-prog{position:absolute;left:0;bottom:-1px;height:3px;width:0;background:var(--primary);
+  transition:width .5s var(--ease)}
+@media (prefers-reduced-motion:reduce){.tb-prog{transition:none}}
+
+/* 可点击元素统一 Action Blue 的三种语法 */
+.link{font:400 14px/1.29 var(--f-text);letter-spacing:-.224px;color:var(--primary);
+  border-radius:var(--r-sm);padding:6px 8px;white-space:nowrap}
+.link:hover{background:rgba(255,255,255,.80);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92)}
+/* 玻璃控件：同一套配方，但小元素要更实一点、边缘光更强，否则读不出"玻璃" */
+.pearl{background-color:var(--lg-tint-hi);background-image:var(--lg-sheen);
+  color:var(--ink-80);font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;
+  border:1px solid transparent;   /* 只留给 .arm 的状态提示，撑高度那圈走 --lg-ring */
+  border-radius:var(--r-md);
+  padding:10px 16px;white-space:nowrap;
+  box-shadow:var(--lg-spec),var(--lg-ring),var(--lg-lift-1)}
+.pearl:hover:not(:disabled){color:var(--ink);translate:0 -1px;
+  background-color:rgba(255,255,255,.94);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,1),var(--lg-ring),
+             0 3px 8px rgba(0,0,0,.05),
+             0 16px 36px rgba(0,0,0,.10)}
+.pearl.arm{color:var(--err-tx);border-color:rgba(255,59,48,.35);
+  box-shadow:var(--lg-spec),var(--lg-lift-1)}
+/* 危险动作 = 红调玻璃，与「接管 Edge」的蓝调玻璃**严格对称**：
+   同一个配方（6% 状态色底 + 42% 状态色边 + 状态色字），只换色相。
+   这样「停止」和「关闭控制台」一眼就是"会中断当前事情"的那一类，
+   又不会像实心红那样抢掉「开始刷课」（唯一的 Action Blue 主按钮）的注意力。
+   悬停加深到 .14 底 + 状态色投影 —— 和蓝调玻璃的 hover 数值一一对应。 */
+.pearl.stop,.pearl.quit{background-color:rgba(255,59,48,.06);background-image:var(--lg-sheen);
+  border-color:rgba(255,59,48,.42);color:var(--err-tx);
+  box-shadow:var(--lg-spec),var(--lg-ring),var(--lg-lift-1)}
+.pearl.stop:hover:not(:disabled),.pearl.quit:hover:not(:disabled){
+  background-color:rgba(255,59,48,.14);color:#a81b12;translate:0 -1px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),
+             0 3px 8px rgba(255,59,48,.10),
+             0 16px 36px rgba(255,59,48,.16)}
+.pearl.arm:disabled{color:var(--ink-48);border-color:var(--hairline)}
+/* 岛在顶栏中保持自然排版。玻璃外沿和裁切窗口共用同一组边距，阴影不被裁切。 */
+.island{
+  --cut-l:0px;--cut-r:0px;--cut-b:0px;--curve:var(--r-lg);
+  position:relative;z-index:30;flex:0 1 auto;min-width:0;align-self:flex-start;margin-top:8px;
+  max-width:min(620px,calc(100% - 640px));
+  pointer-events:none;cursor:pointer;color:rgba(255,255,255,.94);
+  font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;
+}
+.island,.island *{-webkit-user-select:none;user-select:none}
+.island-glass{
+  position:absolute;inset:0 var(--cut-r) var(--cut-b) var(--cut-l);
+  pointer-events:auto;border:1px solid rgba(255,255,255,.15);
+  border-radius:var(--curve);overflow:hidden;
+  background-color:rgba(var(--g-ink),.92);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 24%,rgba(255,255,255,0) 44%);
+  backdrop-filter:blur(12px) saturate(180%);-webkit-backdrop-filter:blur(12px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 1px rgba(0,0,0,.32),
+             0 8px 24px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.16);
+  transition:background-color .3s var(--ease-hover),border-color .3s var(--ease-hover),box-shadow .3s var(--ease-hover);
+}
+.island-body{
+  position:relative;display:flex;align-items:center;gap:10px;
+  height:36px;max-height:420px;padding:9px 17px;pointer-events:auto;
+  clip-path:inset(0 var(--cut-r) var(--cut-b) var(--cut-l) round var(--curve));
+}
+.island-body>*{transform:translate3d(0,0,0)}
+.island.big{--curve:var(--island-corner);max-width:min(700px,calc(100% - 640px))}
+.island.big .island-glass{background-color:rgba(var(--g-ink),.94)}
+.island.big .island-body{display:grid;grid-template-columns:8px minmax(0,1fr);
+  height:auto;min-height:44px;padding:13px 17px;align-items:start}
+.island-glass::before,.island-glass::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s var(--ease-hover);
+}
+.island-glass::before{background:linear-gradient(180deg,rgba(255,255,255,.12),transparent 68%)}
+.island-glass::after{background:radial-gradient(140% 130% at 50% -40%,rgba(255,255,255,.20),transparent 58%)}
+.island.big .island-glass::after,.island:hover .island-glass::before{opacity:1}
+.island.big:hover .island-glass::before{opacity:.55}
+.island:hover .island-glass{
+  border-color:rgba(255,255,255,.30);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -1px 1px rgba(0,0,0,.34),
+             0 12px 30px rgba(0,0,0,.28),0 3px 8px rgba(0,0,0,.19);
+}
+.island:active .island-glass::before{opacity:.35}
+.island:focus-visible{outline:2px solid var(--g-rise);outline-offset:2px}
+.island .itexts{display:block;min-width:0;overflow:hidden;flex:1 1 auto}
+.island .itext{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  min-width:0;font-variant-numeric:tabular-nums}
+.island.big .itext{white-space:normal;overflow-wrap:anywhere}
+.island .itext .sg{display:inline-block;vertical-align:baseline;max-width:100%}
+.island .itext .sg[data-k="name"]{display:inline}
+.island .itext .sg[data-k^="sep"]{white-space:pre}
+.island .itext .sg.tick,.island .itext.swap{animation:segTick .22s var(--ease-hover)}
+@keyframes segTick{from{opacity:.58}to{opacity:1}}
+.island .ibar{width:56px;height:4px;border-radius:var(--r-pill);
+  background:rgba(255,255,255,.20);flex:0 0 auto;overflow:hidden}
+.island .ibar i{display:block;height:100%;width:0;background:var(--g-rise);
+  transition:width .5s var(--ease)}
+.island .iacts{display:none;gap:8px;flex:0 0 auto}
+/* 深色底上的状态点：沿用 HIG 系统色的暗色变体，保证在黑玻璃上够亮 */
+.island .sdot{background:rgba(255,255,255,.42)}
+.island .sdot.run{background:var(--g-rise)}
+.island .sdot.ok{background:var(--g-ok)}
+.island .sdot.warn{background:var(--g-warn)}
+.island .sdot.err{background:var(--g-err)}
+/* 操作按钮独占一行。退场副本没有事件、焦点或重复 ID。 */
+.island.big .iacts{display:flex;grid-column:1/-1;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.island .iacts:empty{display:none}
+.island .island-body .island-echo{position:absolute;grid-column:auto;pointer-events:none;margin:0}
+.island.att .island-glass{background-color:rgba(48,32,8,.90);border-color:rgba(255,159,10,.42)}
+.island.att:hover .island-glass{border-color:rgba(255,159,10,.60)}
+.island.att .itext{color:#ffd08a}
+.island.err .island-glass{background-color:rgba(54,16,14,.90);border-color:rgba(255,69,58,.42)}
+.island.err:hover .island-glass{border-color:rgba(255,69,58,.60)}
+.island.err .itext{color:#ffb0aa}
+.island.big .idot{margin-top:5px}
+/* 弹窗内的小按钮：暗底实心 / 描边（沿用 DESIGN.md 已登记的 Action Blue 暗色变体） */
+.mini{font:400 14px/1.29 var(--f-text);letter-spacing:-.224px;color:#fff;
+  background:var(--g-fill);border-radius:var(--r-pill);padding:7px 14px;white-space:nowrap;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(0,0,0,.28);
+  position:relative}
+/* 岛内按钮可见高度只有 32px，命中区补到 40px（纵向各扩 4px，落在岛的 12px 内边距里，
+   不会被 .island-body 的圆角裁掉，也不会和相邻按钮重叠）。 */
+.mini::after{content:"";position:absolute;left:0;right:0;top:50%;translate:0 -50%;height:40px}
+.mini:hover{background:#0084ff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.40),0 8px 20px rgba(0,0,0,.38)}
+.mini.ghost{background:none;color:var(--g-rise);padding:7px 10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0)}   /* 占位，层数与 hover 对齐 */
+.mini.ghost:hover{background:rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+/* 悬停 / 按压的过渡通道统一收口在**文件末尾**（各组件规则之后），
+   因为 transition 是单值属性：写在这里会被下面所有组件规则逐条盖掉。
+   按下这一下刻意用陡的 --ease：按下要的就是"立刻响应"，缓了反而显得迟钝。
+   幅度取 0.96（make-interfaces-feel-better 的既定值：低于 0.95 会显得夸张）。
+   灵动岛刻意不参与缩放 —— 它的交互反馈由「展开 / 收起」的尺寸弹簧承担，
+   再叠一层缩放会和尺寸过渡抢同一个时间轴，反而显得毛躁。 */
+button:active:not(:disabled){transform:scale(.96);
+  transition-duration:.1s;transition-timing-function:var(--ease)}
+.enter{animation:enter .45s var(--ease) both}
+.swap{animation:swap .3s var(--ease) both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* 灵动岛单独使用透明度动画，避免文字重采样。 */
+@keyframes swap{from{opacity:0;transform:translateY(-4px);filter:blur(2px)}
+  to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+/* 待办步骤的呼吸提示：只动 background / opacity（规范禁止给 chrome 加阴影） */
+@keyframes ring{0%,100%{background:var(--primary)}50%{background:#4d9fe0}}

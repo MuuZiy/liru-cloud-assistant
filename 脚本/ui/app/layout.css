@@ -1,0 +1,474 @@
+/* ---------- 主体：左操作 / 右看板 ---------- */
+.wrap{max-width:1200px;margin:0 auto;padding:var(--s7) 24px var(--s8)}
+.layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:var(--s5);align-items:start}
+.ops{padding-top:var(--s3)}
+.eyebrow{font:400 12px/1 var(--f-text);letter-spacing:-.12px;color:var(--ink-48);margin-bottom:10px}
+/* 光学对齐（2026-10-19 实测量出来的，不是口诀）：
+   40px 的大字号首字「自」的墨迹起点比 12/28px 那几行**偏右 3px**
+   （`_verify_optical.py` 像素扫描：小字组全部落在 65.00，H1 落在 68.00）。
+   字身留白（side bearing）按字号等比放大，盒子左边线相同、眼睛看到的起点不同 ——
+   教科书里的"外挂边距"就是这个。补 -3px 之后墨迹才对到同一条线上。 */
+.h1{font:600 40px/1.1 var(--f-disp);letter-spacing:0;margin-bottom:var(--s3);margin-left:-3px}
+.lead{font:400 28px/1.14 var(--f-disp);letter-spacing:.196px;color:var(--ink-80);margin-bottom:var(--s7)}
+.lead em{font-style:normal;font-weight:600}
+
+/* 三步引导 */
+/* 运行中把"三步引导"收起来。
+   运行期间收起已完成的步骤，给清单腾出空间。
+   使用和折叠清单相同的曲线
+   （height auto↔0 + --ease-hover），不是 display 硬切。 */
+/* 四步引导。
+   四条全列出来时占左栏近 300px，而其中三条永远只是"做完了"的复述。
+   现在只把**下一步**留在页面上，已完成的部分收成一根 2px 的四段进度线 ——
+   正好接上「一根线」的母题（顶栏 3px / 仪表 14px / 清单 2px / 这里 2px）。 */
+.steps{display:block;margin-bottom:var(--s5);overflow:hidden;position:relative;
+  transition:height .34s var(--ease-hover),opacity .24s var(--ease-hover),
+             margin-bottom .34s var(--ease-hover)}
+/* 四段进度线的底轨 + 填充（r75）：填充是实体元素、走 width 过渡 ——
+   原来把 --sp 写进 gradient 断点，断点本身不可动画，每次步进都是瞬跳。 */
+.steps::before{content:"";display:block;height:2px;border-radius:var(--r-pill);
+  margin-bottom:14px;
+  background:rgba(0,0,0,.08)}
+.steps .spfill{position:absolute;left:0;top:0;height:2px;width:var(--sp,0%);
+  border-radius:var(--r-pill);background:var(--primary);list-style:none;
+  transition:width .5s var(--ease-hover)}
+.steps::after{content:"第 " attr(data-n) " 步 / 4";display:block;margin-top:9px;
+  font:400 12px/1.4 var(--f-text);letter-spacing:-.12px;color:var(--ink-48)}
+.steps .step{display:none}
+.steps .step.now{display:flex}
+.ops.live .steps{height:0;opacity:0;margin-bottom:0}
+.step{display:flex;gap:14px;align-items:flex-start;color:var(--ink-48)}
+.step .sn{flex:0 0 auto;width:32px;height:32px;border-radius:var(--r-pill);
+  display:grid;place-items:center;
+  background-color:var(--lg-tint-hi);background-image:var(--lg-sheen);
+  border:1px solid transparent;   /* 只留给 .done / .now 的状态色 */
+  box-shadow:var(--lg-spec),var(--lg-ring);
+  font:400 14px/1 var(--f-text);font-variant-numeric:tabular-nums;color:var(--ink-48)}
+.step .stx b{display:block;font:400 17px/1.24 var(--f-text);letter-spacing:-.374px;color:var(--ink-48)}
+.step .stx span{font:400 14px/1.43 var(--f-text);letter-spacing:-.224px}
+.step.done .sn{background-image:none;background-color:var(--lg-ok-t);
+  border-color:transparent;color:var(--ok-tx);box-shadow:none}
+.step.done .stx b{color:var(--ink)}
+/* 「进行中」的蓝色徽标：box-shadow 必须清零。
+   基准态的玻璃高光（--lg-spec 顶部 1px 白线 + --lg-ring 内缩 1px 灰圈）落在蓝底上，
+   会读成"外圈和蓝色填充没对齐"—— 顶部一条白弧、里面一圈灰线。
+   done 态同样清零（见上），两种状态徽标都应该是干净的实心圆。 */
+.step.now .sn{background:var(--primary);border-color:var(--primary);color:var(--on-primary);
+  /* 数字在圆里按几何居中会读成"偏低"约 1px（圆形的视觉中心比几何中心高）。
+     只给"现在是数字"的这一步加 2px 下内边距 → 格心在内容盒里上移 1px。 */
+  padding-bottom:2px;
+  box-shadow:none;animation:ring 2.4s var(--ease) infinite}
+.step.now .stx b{color:var(--ink);font-weight:600}
+.step.done .stx b{font-weight:600}
+
+/* CTA 区 */
+.ctas{display:flex;flex-direction:column;gap:var(--s3);margin-bottom:var(--s7)}
+/* 主 CTA：全页唯一的实心强调色，是层级锚点 —— 不能也做成玻璃，
+   否则整页没有"最重的那个点"。但它加上与玻璃同族的顶部镜面 + 一点品牌色浮起，
+   和玻璃控件属于同一个光环境。 */
+/* 图标与文案的 gap 取 5 而不是 10：播放三角是**填充图形**，墨迹比 18px 的槽位窄得多，
+   10px 的几何间距实测读成 15px（`_verify_optical.py` 主按钮那行）。收到 5 才等于看起来的 10。 */
+.hero{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;
+  background:var(--primary);color:var(--on-primary);
+  font:300 18px/1 var(--f-text);letter-spacing:0;
+  border-radius:var(--r-pill);padding:16px 28px;min-height:56px;
+  /* 阴影层数与 hover 态**严格对齐**（inset / 近影 / 远影 三层）：
+     box-shadow 是逐项插值的，两边层数不同要靠"补透明影子"对齐，
+     过渡中间就会短暂冒出一层本不该存在的影，看着像抖了一下。 */
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),
+             0 3px 8px rgba(0,102,204,.12),
+             0 6px 20px rgba(0,102,204,.22);
+  transition:background-color .2s var(--ease)}
+/* 悬停：提亮（不是压暗）+ 抬起 1px + 品牌色浮起加深 —— 像被光照到 */
+.hero:hover:not(:disabled){background:#0071e3;translate:0 -1px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.46),
+             0 3px 8px rgba(0,102,204,.20),
+             0 14px 32px rgba(0,102,204,.30)}
+.hero svg{width:18px;height:18px;flex:0 0 auto}
+/* 禁用态阴影与基准态**层数对齐、颜色归零**：box-shadow 逐项插值需要等长列表，
+   写 none 会从“三层影”瞬跳成“无影”。灰板淡入淡出才完整（r75）。 */
+.hero:disabled{background:var(--chip);color:var(--ink-48);cursor:default;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0),
+             0 3px 8px rgba(0,102,204,0),
+             0 6px 20px rgba(0,102,204,0)}
+.hero.loading:disabled{background:var(--primary);color:var(--on-primary)}
+/* 图标 ↔ 转圈：同一槽位交叉淡入（scale .25→1、blur 4px→0、cubic-bezier(.2,0,0,1)）。
+   两者都在 DOM 里、绝对定位重叠，所以宽度不变，文案不会挪位。 */
+.hero .hic{position:relative;width:18px;height:18px;flex:0 0 auto;display:grid;place-items:center}
+.hero .ic,.hero .spin{position:absolute}
+.hero .ic{width:18px;height:18px;
+  transition:opacity .28s cubic-bezier(.2,0,0,1),
+             scale .28s cubic-bezier(.2,0,0,1),
+             filter .28s cubic-bezier(.2,0,0,1)}
+.hero .spin{width:16px;height:16px;border-radius:var(--r-pill);
+  border:2px solid rgba(255,255,255,.4);border-top-color:#fff;
+  opacity:0;scale:.25;filter:blur(4px);
+  transition:opacity .28s cubic-bezier(.2,0,0,1),
+             scale .28s cubic-bezier(.2,0,0,1),
+             filter .28s cubic-bezier(.2,0,0,1)}
+/* 转圈只在真的在转的时候才跑动画：常驻会白白每帧合成一个看不见的元素 */
+.hero.loading .spin{opacity:1;scale:1;filter:blur(0);animation:spin .8s linear infinite}
+.hero.loading .ic{opacity:0;scale:.25;filter:blur(4px)}
+/* 成功勾（r75，移植 motion-prompt #160 Loading button 的完成段：
+   MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#160）——
+   同一槽位交叉淡入 + 描线画出（.34s cubic-bezier(.2,.8,.2,1)），1.6s 后自动让位回播放键。 */
+.hero .ck{position:absolute;width:18px;height:18px;opacity:0;scale:.25;filter:blur(4px);
+  transition:opacity .28s cubic-bezier(.2,0,0,1),
+             scale .28s cubic-bezier(.2,0,0,1),
+             filter .28s cubic-bezier(.2,0,0,1)}
+.hero .ck path{stroke-dasharray:1;stroke-dashoffset:1}
+.hero.ok .ck{opacity:1;scale:1;filter:blur(0)}
+.hero.ok .ck path{animation:ckDraw .34s .05s cubic-bezier(.2,.8,.2,1) forwards}
+.hero.ok .ic,.hero.ok .spin{opacity:0;scale:.25;filter:blur(4px);animation:none}
+@keyframes ckDraw{to{stroke-dashoffset:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ctas .row{display:flex;gap:var(--s3)}
+.ctas .row>*{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;
+  gap:8px;min-height:48px;border-radius:var(--r-pill)}
+/* 「接管 Edge」：蓝调玻璃 —— 玻璃配方 + 品牌色半透，边界靠蓝色的边勾出来 */
+.ghostpill{background-color:rgba(0,102,204,.06);background-image:var(--lg-sheen);
+  border:1px solid rgba(0,102,204,.42);color:var(--primary);
+  box-shadow:var(--lg-spec),var(--lg-lift-1);
+  font:400 17px/1.47 var(--f-text);letter-spacing:-.374px;
+  transition:background-color .2s var(--ease)}
+.ghostpill:hover:not(:disabled){background-color:rgba(0,102,204,.14);translate:0 -1px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),
+             0 3px 8px rgba(0,102,204,.10),
+             0 14px 32px rgba(0,102,204,.16)}
+.ghostpill:disabled,.pearl:disabled{color:var(--ink-48);border-color:var(--hairline);
+  cursor:default;background-color:transparent;background-image:none;box-shadow:none}
+.ctas .row .pearl{padding:8px 16px}
+/* 刷课范围（玻璃芯片） */
+.range{position:relative;margin-bottom:var(--s5)}
+/* 范围芯片与「重新识别」并排，所以包一层 .rrow。
+   ⚠ 下拉菜单是绝对定位（top:calc(100%+8px)），锚点必须跟着挪到 .rrow 上 ——
+   留在 .range 里的话，"100%"会指到下面那行提示文字的下方，菜单跑到看不见的地方去。 */
+.rrow{position:relative;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 光学校准：刷新图标（24 视框缩到 12px）的墨迹比它的盒子窄 2px，
+   8px 的几何间距实测读成 10px，所以这颗芯片单独收到 6。 */
+#btnScan{gap:6px}
+/* 刷新图标与旁边的 caret 同尺寸同描边（24 视框缩到 12px ⇒ 写 2.2，渲染出来 1.1px，
+   两者一致；同一图标集只能有一个渲染描边粗细）。 */
+.chipbtn .ric{width:12px;height:12px;flex:0 0 auto}
+.rlabel{display:block;font:400 12px/1 var(--f-text);letter-spacing:-.12px;color:var(--ink-48);margin-bottom:10px}
+.chipbtn{display:inline-flex;align-items:center;gap:8px;
+  background-color:var(--lg-tint-hi);background-image:var(--lg-sheen);
+  border:1px solid transparent;   /* 默认透明，hover 时变蓝 = 状态提示 */
+  border-radius:var(--r-pill);
+  /* 左右刻意不等：内容最右边是 caret（细尖角、右侧留白大），
+     等内边距会让整组内容在视觉上偏左 1.8px（实测 17.5 / 19.3）。左 17 右 15 之后等距。 */
+  padding:12px 15px 12px 17px;
+  box-shadow:var(--lg-spec),var(--lg-ring),var(--lg-lift-1);
+  font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;max-width:100%;
+  transition:border-color .2s var(--ease)}
+.chipbtn:hover:not(:disabled){border-color:rgba(0,102,204,.50);translate:0 -1px;
+  background-color:rgba(255,255,255,.94);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,1),var(--lg-ring),
+             0 3px 8px rgba(0,0,0,.05),
+             0 16px 36px rgba(0,0,0,.10)}
+.chipbtn:disabled{color:var(--ink-48);background-color:transparent;background-image:none;
+  border-color:var(--hairline);cursor:default;box-shadow:none}
+.chipbtn .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chipbtn .caret{width:12px;height:12px;flex:0 0 auto;transition:transform .4s var(--spring-press)}
+.chipbtn.open .caret{transform:rotate(180deg)}
+/* 下拉菜单：全页第二块**真玻璃**（浮在内容之上，底下确实有东西可以透/糊）。
+   也是三块真玻璃里唯一"半透"能被肉眼读出来的地方，所以这里值得花 backdrop-filter。
+   内边距取 7px 而不是 8px，是为了同心圆角：outer(18) = inner(11) + padding ⇒ 7px。
+   差这 1px 时，选中项（--r-md = 11px）的圆角和外框不平行，整块菜单会显得"歪"。 */
+.menu{position:absolute;left:0;top:calc(100% + 8px);width:min(320px,100%);
+  background-color:rgba(255,255,255,.72);background-image:var(--lg-sheen);
+  backdrop-filter:var(--lg-blur);-webkit-backdrop-filter:var(--lg-blur);
+  border-radius:var(--r-lg);
+  padding:7px;z-index:60;max-height:320px;overflow:auto;
+  box-shadow:var(--lg-spec),var(--lg-ring),var(--lg-inner),var(--lg-lift-2);
+  transform-origin:top center;
+  opacity:0;transform:translateY(-6px) scale(.96);pointer-events:none;
+  transition:opacity .15s var(--ease),transform .15s var(--ease)}
+/* 进慢出快：展开走弹簧（.45s），收起走 .15s —— iOS 弹层的节奏 */
+.menu.open{opacity:1;transform:none;pointer-events:auto;
+  transition:opacity .18s var(--ease),transform .45s var(--spring-press)}
+.mitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:10px 12px;border-radius:var(--r-md);font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;
+  transition:background-color .18s var(--ease)}
+/* 菜单项不抬起（菜单里元素乱动会显得毛躁），只"被照亮" */
+/* 悬停 = 中性灰调。
+   以前是 rgba(255,255,255,.80) —— 菜单本身就是 .72 的白玻璃，白上叠白几乎不可见
+   。iOS 的行高亮用的是 systemFill（中性灰 ~14%），
+   在白玻璃上清晰可辨，又不会和「选中」的蓝调打架 —— 选中仍由 .on 的
+   蓝底 + 蓝色描边独占。inset 高光保留，读起来仍是"被光照到"。
+   注意不能用蓝色：那会和 .on 混淆，用户就分不清"悬停"和"已选中"了。 */
+.mitem:hover{background:rgba(120,120,128,.20);color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92)}
+.mitem .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mitem .n{margin-left:auto;color:var(--ink-48);font:400 12px/1 var(--f-text);white-space:nowrap}
+.mitem .chk{width:14px;height:14px;flex:0 0 auto;color:var(--primary);opacity:0;
+  transform:scale(.4);transition:opacity .16s var(--ease),transform .32s var(--spring-press)}
+.mitem .chk svg{width:100%;height:100%;display:block}
+.mitem.on{background:var(--acc-t);outline:2px solid var(--primary-focus);outline-offset:-2px}
+.mitem.on .chk{opacity:1;transform:scale(1)}
+/* 菜单行错峰入场（r79）：只让当前可见行依次落下，视口外的行保持终态。
+   ⚠ 这条必须放在 .mitem 基础规则之后——工装 rule() 按首次 ".mitem{" 定位。 */
+.menu.open .mitem.vin{animation:mrowIn .3s var(--ease) both;animation-delay:calc(var(--mi,0)*26ms)}
+@keyframes mrowIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.rhint{font:400 12px/1.5 var(--f-text);letter-spacing:-.12px;color:var(--ink-48);margin-top:10px;
+  font-variant-numeric:tabular-nums}   /* 里面带「识别于 23:30」 */
+.rhint:empty{display:none}
+
+/* ---------- 右栏卡片：液态玻璃板（浅色档） ----------
+   玻璃感靠四件事一起成立，缺一件就退化成白板：
+   ① 半透本体（下面是环境光场，不是纯色）
+   ② 真 backdrop-filter 把背景的光糊开 —— 底下是平滑的光场，糊开本身变化不大，
+      但它让"玻璃"是真的玻璃：内容一旦滚到卡片后面就会透出来
+   ③ 顶部镜面 + 外轮廓 + 内底，把表面"切"出来
+   ④ 极柔的外浮起，把卡片从底板上抬起来
+   浮起刻意做得很轻：卡片是最底层的结构玻璃，重了就会和菜单/灵动岛抢层级。 */
+.board{display:flex;flex-direction:column;gap:var(--s5);min-width:0}
+.panel{
+  position:relative;
+  background-color:var(--lg-tint);background-image:var(--lg-sheen);
+  backdrop-filter:var(--lg-blur);-webkit-backdrop-filter:var(--lg-blur);
+  border-radius:var(--r-lg);
+  padding:var(--s5);min-width:0;
+  box-shadow:var(--lg-spec),var(--lg-ring),var(--lg-inner),var(--lg-lift-panel);
+  animation:panelIn .55s cubic-bezier(.34,1.4,.5,1) backwards}
+.panel:nth-child(2){animation-delay:.06s}
+.panel:nth-child(3){animation-delay:.12s}
+/* 面板入场：轻微放大 + 上浮（关键帧里不能用 linear()，太长且不可打断） */
+@keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.pgrow{display:flex;align-items:baseline;gap:10px}
+/* 同上：40px 的数字起首（"38%"）比中文起首的行偏右 2px（实测 495 vs 493）——
+   数字字形的左侧留白，大字号下就成了肉眼可见的错位。
+   字号提到 56：它是整页唯一的"读数"，40px 还只是"一段大字"。
+   百分比符号单独降一档并上提（见 .pnum .pu）—— 同字号并排时 "%" 会抢走数字的重量。 */
+.pnum{font:600 56px/1.04 var(--f-disp);letter-spacing:-1px;font-variant-numeric:tabular-nums;
+  margin-left:-2px}
+.pnum .pu{font:500 22px/1 var(--f-disp);letter-spacing:0;margin-left:2px;
+  vertical-align:.62em;color:rgba(255,255,255,.72)}
+.pden{font:400 17px/1.47 var(--f-text);color:var(--ink-48)}
+.pgcap{font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;color:var(--ink-48);margin-top:6px}
+/* 进度槽做成"玻璃上刻出来的一道凹槽"：内阴影 + 半透深色，而不是一块实心灰 */
+.track{height:8px;border-radius:var(--r-pill);margin:var(--s4) 0 var(--s3);overflow:hidden;
+  background:rgba(0,0,0,.05);box-shadow:inset 0 1px 2px rgba(0,0,0,.07)}
+.track i{display:block;height:100%;width:0;background:var(--primary);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3);
+  transition:width .6s var(--ease)}
+.track.live i{animation:barGlow 2.6s var(--ease) infinite}
+@keyframes barGlow{0%,100%{opacity:1}50%{opacity:.72}}
+.curline{font:400 17px/1.24 var(--f-text);letter-spacing:-.374px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgmeta{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;
+  font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;color:var(--ink-48)}
+.pgmeta b{color:var(--ink);font-weight:600}
+.tag{display:inline-block;background:rgba(0,0,0,.05);color:var(--ink-48);border-radius:var(--r-xs);
+  padding:2px 7px;font:400 12px/1.3 var(--f-text);letter-spacing:-.08px;margin-right:6px;
+  font-variant-numeric:tabular-nums}   /* 里面是「第 7/24 讲」，会随刷课进度变 */
+.tag.acc{background:var(--acc-t);color:var(--primary)}
+
+/* ---------- 深色仪表：右栏第一块卡（2026-10-19 新增） ----------
+   用深色卡片突出当前讲的进度。
+   这里引入全页唯一的结构性深色：浅色页面里出现一块有重量、有厚度、有光的深色材质，
+   层次与高级感立刻成立；而主数字放在深底上**对比度反而更高**——这是净赚的清晰度。
+   材质与灵动岛**同源**（同一套六层、同一个 --g-ink），但：
+     ① 不挂 backdrop-filter：全页"真模糊 4 处"是既有契约，深色档本来也不靠它；
+     ② 浮起仍是 --lg-lift-1：--lg-lift-2 属于菜单/浮层那一档，动了会破坏 §7.4 的阶梯。
+   不透明度取 .96 而不是岛的 .92：卡片面积大得多，越透越容易读成"深灰板"而不是"黑玻璃"。 */
+.panel.dark{
+  background-color:rgba(var(--g-ink),.96);
+  background-image:linear-gradient(180deg,
+    rgba(255,255,255,.09) 0%,rgba(255,255,255,.025) 22%,rgba(255,255,255,0) 46%);
+  color:rgba(255,255,255,.94);
+  /* 层数与基准一致（镜面 / 内底 / 远影 / 近影），hover 只改数值不改层数 ——
+     层数不同的时候浏览器会补透明影，过渡中间会冒出一层本不该存在的影。 */
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),
+             inset 0 -1px 1px rgba(0,0,0,.34),
+             0 10px 30px rgba(0,0,0,.26),
+             0 2px 8px rgba(0,0,0,.18);
+  transition:box-shadow .34s var(--ease-hover);
+}
+/* 悬停 = "被光照到"（§7.5 那条通用规律），不抬起、不改尺寸。 */
+.panel.dark:hover{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),
+             inset 0 -1px 1px rgba(0,0,0,.36),
+             0 16px 40px rgba(0,0,0,.32),
+             0 3px 10px rgba(0,0,0,.20);
+}
+/* 深底上的文字层级：副文本一律 ≥ .62 —— 这是 AA 的底线，
+   rgba(255,255,255,.62) 压在 #23252A 上约 6.5:1，.5 就会掉到 4.4 边缘。 */
+.panel.dark .pnum{color:#fff}
+.panel.dark .pden,
+.panel.dark .pgcap,
+.panel.dark .pgmeta{color:rgba(255,255,255,.62)}
+.panel.dark .curline{color:rgba(255,255,255,.94)}
+.panel.dark .pgmeta b{color:#fff}
+.panel.dark .tag{background:rgba(255,255,255,.13);color:rgba(255,255,255,.72)}
+.panel.dark .tag.acc{background:rgba(41,151,255,.20);color:var(--g-rise)}
+
+/* 轨道：8px 提到 14px。它是"这一讲还要多久"的主图形，8px 读起来像一条分隔线。
+   凹槽仍用内阴影（不靠边框），填充在深底上换成暗色档的 #2997ff。
+   overflow 放开是为了让游标能高出轨道；填充自己补上圆角，避免低百分比时露直角。 */
+.panel.dark .track{position:relative;height:14px;margin:var(--s5) 0 var(--s3);overflow:visible;
+  background:rgba(255,255,255,.10);box-shadow:inset 0 1px 2px rgba(0,0,0,.42)}
+.panel.dark .track i{border-radius:inherit;position:relative;overflow:hidden;
+  background:linear-gradient(90deg,#0071e3,#2997ff);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 0 14px rgba(41,151,255,.42)}
+/* 游标：钉在**填充的右端**（跟随进度），不是钉在轨道右端。
+   位置由 --p 驱动、与轨道宽度共用同一条 .6s 过渡，所以两者永远同步。
+   translate:-50% 让它以自身中心对齐百分比刻度，0% / 100% 时也只是贴壁不会溢出。 */
+.panel.dark .track .knob{position:absolute;top:50%;left:clamp(2px,var(--p,0%),calc(100% - 2px));
+  width:3px;height:26px;
+  translate:-50% -50%;border-radius:var(--r-pill);background:rgba(255,255,255,.92);
+  box-shadow:0 0 10px rgba(41,151,255,.75),0 0 3px rgba(255,255,255,.9);
+  transition:left .6s var(--ease)}
+/* 流光：一道 40% 宽的斜向高光沿轨道扫过。**只在真在播放时跑** ——
+   常驻循环既是噪音，也白白每帧合成。 */
+.panel.dark .track.live i::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,
+    rgba(255,255,255,.34) 50%,rgba(255,255,255,0) 100%);
+  animation:sheen 2.6s linear infinite}
+@keyframes sheen{from{translate:-100% 0}to{translate:350% 0}}
+
+/* 本轮信息：一行字，放在轨道下面。
+   ⚠ 这里刻意**没有**分隔线和第二根进度条：
+   同一张卡里"本轮 2/5"出现过两次，而顶栏那条 3px 线又在远处显示同一个比例 ——
+   一个事实只保留一种保真度：顶栏是环境（一条线的量级感），这里是精确数字。
+   少掉分隔线后卡矮了一截，深色面积不再是一块压下来的黑板（"突兀"的主因就是面积）。 */
+.panel.dark .dkfoot{margin-top:var(--s4)}
+
+/* 开始播放时仪表数字和轨道浮入一次。 */
+.panel.dark.lit .pgrow,.panel.dark.lit .track{animation:deckIn .4s var(--ease-hover)}
+@keyframes deckIn{from{opacity:.45;filter:blur(3px);transform:translateY(4px)}
+  to{opacity:1;filter:blur(0);transform:none}}
+
+/* 数字换值：不做真正的翻牌（那要把数字拆成逐位），用一次 320ms 的"上移对焦"
+   表示"这个数刚刚变了"。只在值真的变了时播 —— 3 秒一次轮询不该让人眼花。 */
+.numTick{animation:numTick .32s var(--ease-hover)}
+@keyframes numTick{from{opacity:.35;transform:translateY(-.18em)}to{opacity:1;transform:none}}
+
+/* 骨架：识别期间清单/动态区放几行脉冲灰条，替掉"空状态插画 + 一句灰字"——
+   等待本身要有"在干活"的样子，才不像卡住了。 */
+.skelrow{display:flex;align-items:center;gap:10px;padding:11px 0}
+.skelrow .sk1{width:20px;height:20px;border-radius:var(--r-pill);flex:0 0 auto}
+.skelrow .sk2{flex:1 1 auto;height:12px;border-radius:var(--r-pill)}
+.skelrow .sk3{width:48px;height:12px;border-radius:var(--r-pill);flex:0 0 auto}
+.skelrow>*{background:var(--chip);animation:skelPulse 1.6s var(--ease) infinite}
+.skelrow:nth-child(2)>*{animation-delay:.18s}
+.skelrow:nth-child(3)>*{animation-delay:.36s}
+@keyframes skelPulse{0%,100%{opacity:.55}50%{opacity:.22}}
+.ph{font:400 21px/1.19 var(--f-disp);letter-spacing:.231px;font-weight:600;margin-bottom:var(--s4)}
+/* 折叠开关（讲次清单 / 最近动态）：标题本身就是按钮，行数多时点一下把清单收起来。
+   右侧计数（"N 讲 / N 条"）即使收起也告诉你里面有几条，不必展开就能心里有数。
+   箭头展开朝下、收起朝左（rotate -90deg），语义与 iOS 的 disclosure 三角一致。 */
+.phfold{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:0;cursor:pointer;color:var(--ink);border-radius:var(--r-xs);
+  /* 按压反馈走「列表行高亮」而不是缩放：整行宽几百 px，全局的 scale(.96) 会让
+     标题"咚"地晃一下。iOS 列表行的语言就是按下时轻微变灰 ——
+     hover 一层极淡的、active 再深一档，松开即退。 */
+  transition:background-color .22s var(--ease-hover)}
+.phfold:hover{background:rgba(0,0,0,.045)}
+.phfold:active:not(:disabled){transform:none;background:rgba(0,0,0,.08)}
+.phfold .pht{flex:1 1 auto;min-width:0}
+.phfold .fcnt{flex:0 0 auto;font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;
+  color:var(--ink-48);font-variant-numeric:tabular-nums}
+.phfold .fcnt:empty{display:none}
+.phfold .fcaret{width:12px;height:12px;flex:0 0 auto;color:var(--ink-48);
+  /* ⚠ svg 元素的 transform-origin 默认是左上角 (0 0)，不是中心 ——
+     rotate 会围着左上角转，箭头整个甩出盒子。
+     必须显式归到中心，箭头才原地翻转。 */
+  transform-origin:50% 50%;
+  transition:transform .3s var(--ease-hover),color .26s var(--ease-hover)}
+.phfold.folded .fcaret{transform:rotate(-90deg)}
+.phfold:hover .fcaret{color:var(--primary)}
+.phfold:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--r-xs)}
+/* 折叠容器：height auto↔0 过渡（靠 :root 的 interpolate-size:allow-keywords，与灵动岛同机制）。
+   ⚠ margin-inline:-10px + padding-inline:10px 是必须的：.frow.err 用负 margin 把高亮底
+   向两侧各溢出 10px（出血到面板内边距里），而折叠容器要 overflow:hidden 才能裁掉收起时的
+   高度 —— 可一旦 hidden 就会连横向那 10px 出血一起裁掉，报错行高亮底会退化成内缩、两侧露白缝。
+   给容器同样的 -10px margin + 10px padding 等值抵消：内容盒宽度不变，出血却有了 10px
+   容身之地，overflow:hidden 的裁剪边界正好包住它，视觉和没折叠容器时一模一样。
+   曲线用 --ease-hover（两端缓）：--ease 前段极陡，收/放会"啪"地一下，读起来生硬。 */
+.foldwrap{margin-inline:-10px;padding-inline:10px;overflow:hidden;
+  height:auto;transition:height .34s var(--ease-hover)}
+.foldwrap.folded{height:0}
+
+/* 讲次清单 */
+.items{display:flex;flex-direction:column}
+/* gap 从 12 收到 10：描边图标（20 视框 1.5 描边）四周有固有空白，
+   12px 的几何间距实测读成 14px。收到 10 之后墨迹间距才是 12 —— 眼睛看到的那 12。 */
+.item{display:flex;align-items:center;gap:10px;padding:11px 8px;margin-inline:-8px;
+  border-bottom:1px solid rgba(0,0,0,.045);min-width:0;position:relative;
+  /* 行悬停：整行极淡高亮。原来清单行完全没有悬停反馈 ——
+     长清单里鼠标滑过时"读不出自己读到哪一行了"。只动背景色，不动位移/缩放。 */
+  transition:background-color .2s var(--ease-hover)}
+.item:hover{background:rgba(0,0,0,.028);border-radius:var(--r-sm)}
+.item:hover .nm{color:var(--ink)}
+.item:last-child{border-bottom:0}
+/* 「正在播这一讲」的行：左侧 2px 竖标 + 名称提到 500 字重。
+   标记用 ::before 放在行外（卡片有 24px 内边距，放得下），不改行高也不改读数。
+   这是"签名母题：一根线"在列表尺度上的一档（顶栏 3px / 仪表 14px / 这里 2px / 时间轴 1px）。 */
+.item.play::before{content:"";position:absolute;left:-9px;top:10px;bottom:10px;width:2px;
+  border-radius:var(--r-pill);background:var(--primary)}
+.item.play .nm{font-weight:600}
+.item .ic{width:20px;height:20px;flex:0 0 auto;color:var(--ink-48)}
+.item .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:400 17px/1.24 var(--f-text);letter-spacing:-.374px}
+.item .st{flex:0 0 auto;font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;color:var(--ink-48)}
+.item .st b{font-weight:600;font-variant-numeric:tabular-nums}
+/* 播放中的那一行，用一条 40px 的微进度条代替"38%"这串数字 ——
+   同一个百分比在仪表里已经是大数字了，清单里再写一遍就是重复；
+   而一条微条既不重复、又让清单从"纯文字"变成有图形节奏的一列。 */
+.item .micro{display:inline-block;width:40px;height:3px;margin-left:8px;vertical-align:1px;
+  border-radius:var(--r-pill);background:rgba(0,0,0,.09);overflow:hidden}
+.item .micro b{display:block;height:100%;border-radius:inherit;background:var(--primary);
+  box-shadow:0 0 6px rgba(0,102,204,.35);
+  /* r75：节点按稳定键复用后，微条可以原地过渡 —— 播放中 +1%/轮询读作“在长” */
+  transition:width .6s var(--ease-hover)}
+.item.done .ic{color:var(--ok)} .item.done .st{color:var(--ok-tx)}
+.item.play .ic{color:var(--primary)} .item.play .st{color:var(--primary)}
+.item.bad .ic{color:var(--warn)} .item.bad .st{color:var(--warn-tx)}
+.item.fail .ic{color:var(--err)} .item.fail .st{color:var(--err-tx)}
+.item .pop{animation:pop .45s var(--ease) both}
+/* 空状态：极简几何插画（纯内联 SVG，零外部请求）。
+   尺寸给足、留白给够，否则在大面板里会小得像一个渲染残影。 */
+.empty{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;
+  color:var(--ink-48);font:400 14px/1.6 var(--f-text);letter-spacing:-.224px;
+  padding:var(--s5) 8px}
+.empty .illo{width:68px;height:68px;color:var(--ink-48);flex:0 0 auto}
+
+/* 时间轴：圆点之间补一段 1px 连线，整块就从"几行带点的文字"变成时间轴。
+   逐段画（.frow + .frow）而不是在容器上画一根长线：天然在每个圆点处断开，
+   不需要用面板底色去"打孔"——半透玻璃上打孔一定会露出色差。 */
+.feed{display:flex;flex-direction:column}
+.frow{display:grid;grid-template-columns:48px 20px minmax(0,1fr);align-items:start;gap:8px;
+  padding:7px 0;position:relative}
+.frow + .frow::before{content:"";position:absolute;left:65.5px;top:-7px;height:19px;width:1px;
+  background:rgba(0,0,0,.06)}
+.frow .ft{font:400 12px/1.5 var(--f-text);letter-spacing:-.12px;color:var(--ink-48);
+  font-variant-numeric:tabular-nums}
+.frow .fd{width:9px;height:9px;border-radius:var(--r-pill);margin:5px 0 0 5px;background:var(--chip)}
+.frow .fx{font:400 14px/1.43 var(--f-text);letter-spacing:-.224px;color:var(--ink-80);min-width:0;
+  /* 动态里会出现没有空格的长 token（如临时目录路径"盘符:\用户名\..."），默认断不了行，
+     会横向顶出卡片。anywhere 允许在任意字符处断行，长路径也能收进卡片。 */
+  overflow-wrap:anywhere}
+.frow.ok .fd{background:var(--ok)}   .frow.ok .fx{color:var(--ok-tx)}
+.frow.warn .fd{background:var(--warn)} .frow.warn .fx{color:var(--warn-tx)}
+/* 报错行的高亮底：**内容位置必须和别的行完全一致**。
+   以前写的是 padding:9px 10px —— 横向多出的 10px 会把时间列与圆点整体右移，
+   于是这一行的圆点和上下行对不齐。
+   正解：margin-inline 负值 + padding-inline 等值 —— 背景向两侧各溢出 10px，
+   而内容盒的左右边界与其它行**一模一样**，怎么都不会错位。
+   圆角用 --r-lg：这种整行高亮底用 8px 会读成"方角"。 */
+.frow.err{background:var(--lg-err-t);border-radius:var(--r-lg);
+  margin-inline:-10px;padding-inline:10px;padding-block:9px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.frow.err .fd{background:var(--err)} .frow.err .fx{color:var(--err-tx)}
+.frow.info .fd{background:var(--chip)} .frow.info .fx{color:var(--ink-80)}
+/* 「重新开始」是这一行里的动作按钮，不该顶着下划线（下划线是"文字链"的语言）。
+   做成一颗小玻璃药丸，和整站的控件玻璃同一档。 */
+.frow .retry{color:var(--primary);font:400 14px/1.43 var(--f-text);
+  margin-left:8px;white-space:nowrap;vertical-align:baseline;
+  background-color:var(--lg-tint-hi);border-radius:var(--r-pill);
+  padding:3px 10px;box-shadow:var(--lg-ring)}
+.frow .retry:hover{color:#0055ad;background-color:rgba(255,255,255,.94);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 8px rgba(0,0,0,.06)}
+.frow.enterRow{animation:enter .4s var(--ease) both}
+#leadLine:empty{display:none}
